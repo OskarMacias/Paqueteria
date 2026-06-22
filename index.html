@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Repartidor - Punto de Entrega J&T con Nota</title>
+    <!-- Librería para escanear QR y Códigos de barras -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: #f4f6f9;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 480px;
+        }
+        h2 { color: #075e54; text-align: center; margin-top: 0; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #444; }
+        input, textarea {
+            width: 100%; padding: 10px; border: 1px solid #ccc;
+            border-radius: 6px; box-sizing: border-box; font-size: 15px;
+        }
+        textarea {
+            resize: vertical;
+            height: 60px;
+            font-family: inherit;
+        }
+        .row-scanner {
+            display: flex; gap: 8px;
+        }
+        .btn-scan {
+            background-color: #128c7e; color: white; border: none;
+            padding: 10px 12px; border-radius: 6px; cursor: pointer; font-weight: bold;
+            white-space: nowrap; flex: 2;
+        }
+        .btn-scan.active { background-color: #d32f2f; }
+        .btn-reset {
+            background-color: #ff9800; color: white; border: none;
+            padding: 10px 12px; border-radius: 6px; cursor: pointer; font-weight: bold;
+            display: none; flex: 1;
+        }
+        .btn-add {
+            background-color: #075e54; color: white; border: none;
+            padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold;
+        }
+        #reader {
+            width: 100%; background: #000; border-radius: 8px;
+            overflow: hidden; margin-top: 10px; display: none;
+        }
+        .tags-container {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;
+        }
+        .tag {
+            background-color: #e1f5fe; color: #0288d1; padding: 6px 12px;
+            border-radius: 20px; font-size: 13px; font-weight: bold;
+            display: flex; align-items: center; gap: 8px; border: 1px solid #b3e5fc;
+        }
+        .tag .remove-btn { color: #d32f2f; cursor: pointer; font-size: 15px; }
+        
+        .preview-section {
+            margin-top: 20px;
+            background-color: #e5ddd5;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 5px solid #075e54;
+        }
+        .msg-box {
+            background: white; padding: 10px; border-radius: 6px; 
+            margin-bottom: 5px; white-space: pre-wrap; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            font-size: 14px;
+        }
+        .btn-send-single {
+            width: 100%; background-color: #25d366; color: white; border: none;
+            padding: 10px; font-size: 14px; font-weight: bold; border-radius: 6px;
+            cursor: pointer; margin-bottom: 20px; transition: 0.2s;
+        }
+        .btn-send-single:hover { background-color: #20ba5a; }
+        .btn-send-single.clear-btn { background-color: #075e54; }
+        .btn-send-single.clear-btn:hover { background-color: #0b4f47; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Repartidor - Sucursal J&T</h2>
+    
+    <!-- Teléfono -->
+    <div class="form-group">
+        <label for="phone">Número de Celular (A 10 dígitos):</label>
+        <input type="tel" id="phone" placeholder="Ej: 5512345678" maxlength="10">
+    </div>
+
+    <!-- Entrada de Seguimiento + Escáner -->
+    <div class="form-group">
+        <label for="tracking">Escanear o Escribir Guía:</label>
+        <div class="row-scanner">
+            <input type="text" id="tracking" placeholder="Número de guía" onkeydown="checkEnter(event)">
+            <button class="btn-scan" id="scanBtn" type="button" onclick="toggleScanner()">📷 Iniciar</button>
+            <button class="btn-reset" id="resetBtn" type="button" onclick="forceResetScanner()">🔄 Reiniciar</button>
+            <button class="btn-add" type="button" onclick="addTrackingGuid()">+</button>
+        </div>
+        <div id="reader"></div>
+        
+        <!-- Lista de guías agregadas -->
+        <div class="tags-container" id="tagsContainer"></div>
+    </div>
+
+    <!-- Área de Nota Adicional -->
+    <div class="form-group" style="margin-top: 15px;">
+        <label for="extraNote">Nota Adicional para Mensaje 2 (Opcional):</label>
+        <textarea id="extraNote" placeholder="Ej: YA PUED3 PASAR POR SU PAQUETE, CERRAMOS A LAS 2" oninput="updatePreviews()"></textarea>
+    </div>
+
+    <!-- Sección de Mensajes Separados -->
+    <div class="preview-section">
+        <label><strong>Mensaje 1 (Saludo de Intento):</strong></label>
+        <div class="msg-box" id="previewMsg1"></div>
+        <button class="btn-send-single" onclick="sendMessage(1)">Enviar Mensaje 1 💬</button>
+
+        <label><strong>Mensaje 2 (Punto de Entrega + Guías + Nota):</strong></label>
+        <div class="msg-box" id="previewMsg2"></div>
+        <button class="btn-send-single clear-btn" onclick="sendMessage(2)">Enviar Mensaje 2 y Limpiar 📦</button>
+    </div>
+</div>
+
+<script { sandbox: true }>
+    const CODIGO_PAIS = '52'; 
+    let html5QrcodeScanner = null;
+    let trackingList = [];
+    let lastScannedCode = ""; 
+    let lastScannedTime = 0;
+
+    function playBeepSound() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.type = 'sine';
+            oscillator.frequency.value = 1200; 
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.08);
+        } catch (e) { console.log(e); }
+    }
+
+    function obtenerSaludo() {
+        const hora = new Date().getHours();
+        if (hora >= 6 && hora < 12) return "¡Buenos días!";
+        if (hora >= 12 && hora < 19) return "¡Buenas tardes!";
+        return "¡Buenas noches!";
+    }
+
+    function checkEnter(event) {
+        if (event.key === "Enter") {
+            event.preventDefault(); 
+            addTrackingGuid();
+        }
+    }
+
+    function addTrackingGuid(manualValue = null) {
+        const input = document.getElementById('tracking');
+        const value = (manualValue || input.value).trim().toUpperCase();
+        
+        if (value && !trackingList.includes(value)) {
+            trackingList.push(value);
+            if (!manualValue) input.value = ''; 
+            renderTags();
+            updatePreviews();
+        }
+    }
+
+    function removeTrackingGuid(index) {
+        trackingList.splice(index, 1);
+        renderTags();
+        updatePreviews();
+    }
+
+    function renderTags() {
+        const container = document.getElementById('tagsContainer');
+        container.innerHTML = '';
+        trackingList.forEach((guid, index) => {
+            container.innerHTML += `
+                <div class="tag">
+                    <span>${guid}</span>
+                    <span class="remove-btn" onclick="removeTrackingGuid(${index})">&times;</span>
+                </div>
+            `;
+        });
+    }
+
+    function getMessage1() {
+        return `${obtenerSaludo()} Soy el repartidor de la paquetería. Intenté comunicarme con usted sin obtener respuesta. ¿Podría comunicarse conmigo, por favor?`;
+    }
+
+    function getMessage2() {
+        const saludo = obtenerSaludo();
+        let fragmentoGuias = "";
+        
+        if (trackingList.length === 0) {
+            fragmentoGuias = "con número de seguimiento *_______* ya está disponible para recoger. 📦✅";
+        } else if (trackingList.length === 1) {
+            fragmentoGuias = `con número de seguimiento *${trackingList[0]}* ya está disponible para recoger. 📦✅`;
+        } else {
+            let lista = trackingList.map(g => `• *${g}*`).join('\n');
+            fragmentoGuias = `con los siguientes números de seguimiento:\n${lista}\n\nya está disponible para recoger. 📦✅`;
+        }
+
+        const notaExtra = document.getElementById('extraNote').value.trim();
+        let fragmentoNota = "";
+        if (notaExtra !== "") {
+            fragmentoNota = `\n*Nota adicional:* ${notaExtra}\n`;
+        }
+
+        return `✨ ${saludo} ✨
+
+Le saludamos desde su punto de entrega *Paquetería J&T* (ubicados a un costado de Coppel, Villa Juárez). 📍
+
+Tenemos el gusto de informarle que su paquete ${fragmentoGuias}
+
+Le sugerimos pasar por él a más tardar el día de hoy para evitar que sea devuelto a origen. ⚠️ Recuerde traer su *INE en físico* para realizar la entrega. 🪪
+${fragmentoNota}
+¡Será un placer atenderle! 😊`;
+    }
+
+    function updatePreviews() {
+        document.getElementById('previewMsg1').innerText = getMessage1();
+        document.getElementById('previewMsg2').innerText = getMessage2();
+    }
+
+    function sendMessage(numMensaje) {
+        let phone = document.getElementById('phone').value.trim().replace(/[^0-9]/g, '');
+        
+        if (phone.length < 10) { 
+            alert("Por favor, ingresa un número de teléfono válido a 10 dígitos."); 
+            return; 
+        }
+        
+        if (numMensaje === 2 && trackingList.length === 0) {
+            alert("Por favor, añade o escanea al menos una guía antes de enviar el Mensaje 2.");
+            return;
+        }
+
+        stopScanner(); 
+        
+        const fullPhone = CODIGO_PAIS + phone;
+        let txt = (numMensaje === 1) ? getMessage1() : getMessage2();
+        
+        window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(txt)}`, '_blank');
+
+        if (numMensaje === 2) {
+            clearForm();
+        }
+    }
+
+    function clearForm() {
+        document.getElementById('phone').value = '';
+        document.getElementById('tracking').value = '';
+        document.getElementById('extraNote').value = ''; 
+        trackingList = [];
+        renderTags();
+        updatePreviews();
+    }
+
+    async function toggleScanner() {
+        const readerDiv = document.getElementById('reader');
+        
+        if (html5QrcodeScanner && readerDiv.style.display === 'block') {
+            await stopScanner();
+            return;
+        }
+
+        if (html5QrcodeScanner) {
+            try { await html5QrcodeScanner.clear(); } catch(e){}
+        }
+
+        readerDiv.style.display = 'block';
+        document.getElementById('scanBtn').innerText = "🛑 Detener";
+        document.getElementById('scanBtn').classList.add('active');
+        document.getElementById('resetBtn').style.display = 'inline-block';
+        
+        html5QrcodeScanner = new Html5Qrcode("reader");
+        
+        const formatosConfig = [
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.QR_CODE
+        ];
+
+        html5QrcodeScanner.start(
+            { facingMode: "environment" }, 
+            { 
+                fps: 25, 
+                formatsToSupport: formatosConfig,
+                qrbox: (w, h) => { return { width: Math.min(w * 0.85, 320), height: 100 }; }
+            },
+            (decodedText) => {
+                const now = Date.now();
+                if (decodedText === lastScannedCode && (now - lastScannedTime < 2200)) return; 
+                
+                lastScannedCode = decodedText;
+                lastScannedTime = now;
+                playBeepSound();
+                addTrackingGuid(decodedText); 
+            },
+            (err) => {}
+        ).catch(async (err) => {
+            console.log(err);
+            await forceResetScanner();
+        });
+    }
+
+    async function stopScanner() {
+        if (html5QrcodeScanner) {
+            try {
+                await html5QrcodeScanner.stop();
+                await html5QrcodeScanner.clear();
+            } catch(e) {}
+        }
+        resetElements();
+    }
+
+    async function forceResetScanner() {
+        if (html5QrcodeScanner) {
+            try {
+                await html5QrcodeScanner.stop();
+                await html5QrcodeScanner.clear();
+            } catch(e){}
+        }
+        html5QrcodeScanner = null;
+        resetElements();
+        setTimeout(() => { toggleScanner(); }, 150);
+    }
+
+    function resetElements() {
+        document.getElementById('reader').style.display = 'none';
+        document.getElementById('scanBtn').innerText = "📷 Iniciar";
+        document.getElementById('scanBtn').classList.remove('active');
+        document.getElementById('resetBtn').style.display = 'none';
+    }
+
+    updatePreviews();
+</script>
+
+</body>
+</html>
